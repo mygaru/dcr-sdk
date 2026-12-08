@@ -429,6 +429,26 @@ fmt.Printf("match=%v\n", resp.GetMatch())
 fmt.Printf("frequency=%v\n", resp.GetFrequency())
 ```
 
+#### `Identity`
+
+A client certificate granted `Ident` also gets the user of the Target in
+`TargetResponse.Identity`, the same `TouchResponse` that `Touch` answers, so it
+needs no separate `Ident` call. For everyone else `Identity` is unset.
+
+| Field | Meaning |
+|---|---|
+| `UserId` | the user's id (PUID) encrypted for the partner of the client certificate, the value `Ident` returns for this tracking id; empty when no user was identified |
+| `Accuracy` | `Reliable` when the user was carried by the request or restored from an identifier linked to this user alone; `Ambiguous` when no user was identified or the identifier is linked to several users and one of them was taken |
+| `Source` | how the user was identified: `SOURCE_OTP`, `SOURCE_PARTNER_UID`, `SOURCE_RESTORED` (looked up in the Identity Graph from a device id or an external uid), or `SOURCE_NONE` |
+| `Label` | the name of the telecom the user is a subscriber of; `unknown` when it is not known |
+
+```go
+if id := resp.GetIdentity(); id != nil {
+    fmt.Printf("user_id=%x source=%s accuracy=%s telecom=%s\n",
+        id.GetUserId(), id.GetSource(), id.GetAccuracy(), id.GetLabel())
+}
+```
+
 ### `Ident`
 
 `Ident` turns the tracking id of a Target into the user's id (PUID) for the

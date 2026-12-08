@@ -2,6 +2,7 @@ edition = "2023";
 
 import "base/v1/rpc.target.proto";
 import "base/v1/user.proto";
+import public "base/v1/touch.response.proto";
 
 option java_outer_classname = "myGaruSDK";
 // NOTE: go_package intentionally names the PUBLIC module path
@@ -25,18 +26,5 @@ message TouchRequest {
   target.TargetRequest.Inventory inventory = 6;
 }
 
-message TouchResponse {
-  // The internet user's id; empty when the user could not be identified.
-  bytes user_id = 1;
-
-  Accuracy accuracy = 2;
-
-  // Additional information about the user, e.g. the name of the telecom they
-  // are a subscriber of.
-  bytes label = 3;
-
-  enum Accuracy {
-    Ambiguous = 0;
-    Reliable = 1;
-  }
-}
+// TouchResponse lives in touch.response.proto: TargetResponse carries it too,
+// and this file imports rpc.target.proto, so it cannot be defined here.

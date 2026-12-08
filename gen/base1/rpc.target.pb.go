@@ -118,7 +118,13 @@ type TargetResponse struct {
 	// List of responses corresponding to the frequency rules.
 	Frequency []Frequency_ResponseStatus `protobuf:"varint,3,rep,packed,name=frequency,enum=frequency.Frequency_ResponseStatus" json:"frequency,omitempty"`
 	// List of responses for the match rules.
-	Match         []Match_ResponseStatus `protobuf:"varint,4,rep,packed,name=match,enum=match.Match_ResponseStatus" json:"match,omitempty"`
+	Match []Match_ResponseStatus `protobuf:"varint,4,rep,packed,name=match,enum=match.Match_ResponseStatus" json:"match,omitempty"`
+	// Who the user of this Target is, as Touch answers it: the user id (PUID)
+	// encrypted for the partner of the client certificate, its accuracy, how the
+	// user was identified, and the telecom label.
+	//
+	// Only for a client certificate granted Ident; unset for everyone else.
+	Identity      *TouchResponse `protobuf:"bytes,5,opt,name=identity" json:"identity,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -177,6 +183,13 @@ func (x *TargetResponse) GetFrequency() []Frequency_ResponseStatus {
 func (x *TargetResponse) GetMatch() []Match_ResponseStatus {
 	if x != nil {
 		return x.Match
+	}
+	return nil
+}
+
+func (x *TargetResponse) GetIdentity() *TouchResponse {
+	if x != nil {
+		return x.Identity
 	}
 	return nil
 }
@@ -257,7 +270,7 @@ var File_base_v1_rpc_target_proto protoreflect.FileDescriptor
 
 const file_base_v1_rpc_target_proto_rawDesc = "" +
 	"\n" +
-	"\x18base/v1/rpc.target.proto\x12\x06target\x1a\x17base/v1/frequency.proto\x1a\x13base/v1/match.proto\x1a\x12base/v1/user.proto\x1a\x14base/v1/common.proto\"\x9a\x03\n" +
+	"\x18base/v1/rpc.target.proto\x12\x06target\x1a\x17base/v1/frequency.proto\x1a\x13base/v1/match.proto\x1a\x12base/v1/user.proto\x1a\x14base/v1/common.proto\x1a\x1cbase/v1/touch.response.proto\"\x9a\x03\n" +
 	"\rTargetRequest\x12\x1d\n" +
 	"\x04uids\x18\x01 \x03(\v2\t.user.UIDR\x04uids\x127\n" +
 	"\tfrequency\x18\x02 \x03(\v2\x19.frequency.Frequency.RuleR\tfrequency\x12'\n" +
@@ -269,14 +282,15 @@ const file_base_v1_rpc_target_proto_rawDesc = "" +
 	"\x02Id\x18\x01 \x01(\x04R\x02Id\x12\x1c\n" +
 	"\tAccountID\x18\x02 \x01(\x04R\tAccountID\x12 \n" +
 	"\vPublisherID\x18\x03 \x01(\x04R\vPublisherID\x12\x10\n" +
-	"\x03Aid\x18\x04 \x01(\x04R\x03AidJ\x04\b\a\x10\b\"\xe7\x01\n" +
+	"\x03Aid\x18\x04 \x01(\x04R\x03AidJ\x04\b\a\x10\b\"\x99\x02\n" +
 	"\x0eTargetResponse\x12\x1f\n" +
 	"\vtracking_id\x18\x01 \x01(\fR\n" +
 	"trackingId\x12>\n" +
 	"\vstatus_code\x18\x02 \x01(\x0e2\x1d.common.RPCServerResponseCodeR\n" +
 	"statusCode\x12A\n" +
 	"\tfrequency\x18\x03 \x03(\x0e2#.frequency.Frequency.ResponseStatusR\tfrequency\x121\n" +
-	"\x05match\x18\x04 \x03(\x0e2\x1b.match.Match.ResponseStatusR\x05matchB:B\tmyGaruSDKZ(github.com/mygaru/dcr-sdk/gen/base1;base\x92\x03\x02\b\x02b\beditionsp\xe8\a"
+	"\x05match\x18\x04 \x03(\x0e2\x1b.match.Match.ResponseStatusR\x05match\x120\n" +
+	"\bidentity\x18\x05 \x01(\v2\x14.touch.TouchResponseR\bidentityB:B\tmyGaruSDKZ(github.com/mygaru/dcr-sdk/gen/base1;base\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
 var (
 	file_base_v1_rpc_target_proto_rawDescOnce sync.Once
@@ -302,21 +316,23 @@ var file_base_v1_rpc_target_proto_goTypes = []any{
 	(RPCServerResponseCode)(0),      // 7: common.RPCServerResponseCode
 	(Frequency_ResponseStatus)(0),   // 8: frequency.Frequency.ResponseStatus
 	(Match_ResponseStatus)(0),       // 9: match.Match.ResponseStatus
+	(*TouchResponse)(nil),           // 10: touch.TouchResponse
 }
 var file_base_v1_rpc_target_proto_depIdxs = []int32{
-	3, // 0: target.TargetRequest.uids:type_name -> user.UID
-	4, // 1: target.TargetRequest.frequency:type_name -> frequency.Frequency.Rule
-	5, // 2: target.TargetRequest.match:type_name -> match.Match.Rule
-	6, // 3: target.TargetRequest.context:type_name -> user.Context
-	2, // 4: target.TargetRequest.inventory:type_name -> target.TargetRequest.Inventory
-	7, // 5: target.TargetResponse.status_code:type_name -> common.RPCServerResponseCode
-	8, // 6: target.TargetResponse.frequency:type_name -> frequency.Frequency.ResponseStatus
-	9, // 7: target.TargetResponse.match:type_name -> match.Match.ResponseStatus
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	3,  // 0: target.TargetRequest.uids:type_name -> user.UID
+	4,  // 1: target.TargetRequest.frequency:type_name -> frequency.Frequency.Rule
+	5,  // 2: target.TargetRequest.match:type_name -> match.Match.Rule
+	6,  // 3: target.TargetRequest.context:type_name -> user.Context
+	2,  // 4: target.TargetRequest.inventory:type_name -> target.TargetRequest.Inventory
+	7,  // 5: target.TargetResponse.status_code:type_name -> common.RPCServerResponseCode
+	8,  // 6: target.TargetResponse.frequency:type_name -> frequency.Frequency.ResponseStatus
+	9,  // 7: target.TargetResponse.match:type_name -> match.Match.ResponseStatus
+	10, // 8: target.TargetResponse.identity:type_name -> touch.TouchResponse
+	9,  // [9:9] is the sub-list for method output_type
+	9,  // [9:9] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_base_v1_rpc_target_proto_init() }
@@ -328,6 +344,7 @@ func file_base_v1_rpc_target_proto_init() {
 	file_base_v1_match_proto_init()
 	file_base_v1_user_proto_init()
 	file_base_v1_common_proto_init()
+	file_base_v1_touch_response_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

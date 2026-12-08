@@ -1,0 +1,43 @@
+edition = "2023";
+
+option java_outer_classname = "myGaruSDKTouchResponse";
+// NOTE: go_package intentionally names the PUBLIC module path
+// (github.com/mygaru/dcr-sdk), not this repository's own module path; see the
+// same note in rpc.target.proto and PROTO_GO_MODULE in the Makefile.
+option go_package = "github.com/mygaru/dcr-sdk/gen/base1;base";
+
+option features.field_presence = IMPLICIT;
+
+package touch;
+
+// TouchResponse is who the user of a request is: the answer of Touch, and the
+// identity a Target returns to a partner granted it.
+//
+// It is in a file of its own because both rpc.touch.proto and rpc.target.proto
+// use it, and rpc.touch.proto already imports rpc.target.proto. Its full name
+// is still touch.TouchResponse.
+message TouchResponse {
+  // The internet user's id; empty when the user could not be identified.
+  bytes user_id = 1;
+
+  Accuracy accuracy = 2;
+
+  // Additional information about the user, e.g. the name of the telecom they
+  // are a subscriber of.
+  bytes label = 3;
+
+  // How the user was identified.
+  Source source = 4;
+
+  enum Accuracy {
+    Ambiguous = 0;
+    Reliable = 1;
+  }
+
+  enum Source {
+    SOURCE_NONE = 0;        // no user: matched by device/external ids only
+    SOURCE_OTP = 1;         // the OTP of a telecom
+    SOURCE_PARTNER_UID = 2; // a partner uid sent in the request
+    SOURCE_RESTORED = 3;    // restored via the Identity Graph from a device id / external uid
+  }
+}

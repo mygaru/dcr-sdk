@@ -4,6 +4,7 @@ import "base/v1/frequency.proto";
 import "base/v1/match.proto";
 import "base/v1/user.proto";
 import "base/v1/common.proto";
+import "base/v1/touch.response.proto";
 
 option java_outer_classname = "myGaruSDK";
 // NOTE: go_package intentionally names the PUBLIC module path
@@ -68,4 +69,11 @@ message TargetResponse {
 
   // List of responses for the match rules.
   repeated match.Match.ResponseStatus match = 4;
+
+  // Who the user of this Target is, as Touch answers it: the user id (PUID)
+  // encrypted for the partner of the client certificate, its accuracy, how the
+  // user was identified, and the telecom label.
+  //
+  // Only for a client certificate granted Ident; unset for everyone else.
+  touch.TouchResponse identity = 5;
 }

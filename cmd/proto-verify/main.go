@@ -26,8 +26,12 @@ func main() {
 		base.File_base_v1_common_proto,
 		base.File_base_v1_frequency_proto,
 		base.File_base_v1_match_proto,
+		base.File_base_v1_rpc_ident_proto,
+		base.File_base_v1_rpc_link_proto,
 		base.File_base_v1_rpc_report_proto,
 		base.File_base_v1_rpc_target_proto,
+		base.File_base_v1_rpc_touch_proto,
+		base.File_base_v1_touch_response_proto,
 		base.File_base_v1_user_proto,
 	}
 

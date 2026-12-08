@@ -209,7 +209,7 @@ func readToken() (string, error) {
 		return token, nil
 	}
 
-	return "", fmt.Errorf("no OAuth token: set $%s or -tokenFile (or -skipHTTP)", tokenEnv)
+	return "", fmt.Errorf("no OAuth token: set $CLOUD_CHECK_TOKEN or -tokenFile (or -skipHTTP)")
 }
 
 func hostOf(hostPort string) (string, error) {
