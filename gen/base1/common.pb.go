@@ -150,10 +150,12 @@ const (
 	RPCServerResponseCode_OK                  RPCServerResponseCode = 1
 	RPCServerResponseCode_UNAUTHORIZED        RPCServerResponseCode = 2
 	RPCServerResponseCode_SERVICE_UNAVAILABLE RPCServerResponseCode = 3
-	RPCServerResponseCode_OUTDATED            RPCServerResponseCode = 4
-	RPCServerResponseCode_INVALID_REQUEST     RPCServerResponseCode = 5
-	RPCServerResponseCode_TECH_ERROR          RPCServerResponseCode = 6
-	RPCServerResponseCode_NETWORK_ERROR       RPCServerResponseCode = 7
+	// Report only: the Target context of the tracking_id has expired (15
+	// minutes by default) or was evicted, so the Report cannot be verified and is not billed. Do not retry it.
+	RPCServerResponseCode_OUTDATED        RPCServerResponseCode = 4
+	RPCServerResponseCode_INVALID_REQUEST RPCServerResponseCode = 5
+	RPCServerResponseCode_TECH_ERROR      RPCServerResponseCode = 6
+	RPCServerResponseCode_NETWORK_ERROR   RPCServerResponseCode = 7
 	// The caller is authenticated but not granted this request.
 	RPCServerResponseCode_FORBIDDEN RPCServerResponseCode = 8
 )

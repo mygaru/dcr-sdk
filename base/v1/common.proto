@@ -42,6 +42,8 @@ enum RPCServerResponseCode {
   OK = 1;
   UNAUTHORIZED = 2;
   SERVICE_UNAVAILABLE = 3;
+  // Report only: the Target context of the tracking_id has expired (15
+  // minutes by default) or was evicted, so the Report cannot be verified and is not billed. Do not retry it.
   OUTDATED = 4;
   INVALID_REQUEST = 5;
   TECH_ERROR = 6;

@@ -5,73 +5,54 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	base "github.com/mygaru/dcr-sdk/gen/base1"
 )
 
-func TestResolveRequestPayer(t *testing.T) {
-	payer := uuid.New()
-
-	got, err := resolveRequestPayer(payer.String())
-	if err != nil {
-		t.Fatalf("resolveRequestPayer() error: %v", err)
-	}
-	if got != payer {
-		t.Fatalf("resolveRequestPayer() = %s, want %s", got, payer)
+func TestValidateRulePayerAcceptsSpaOrPi(t *testing.T) {
+	for name, rule := range map[string]*base.ReportRequest_Rule{
+		"spa": {Payer: &base.ReportRequest_Rule_Spa{Spa: "coca-cola"}},
+		"pi":  {Payer: &base.ReportRequest_Rule_Pi{Pi: uuid.NewString()}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := validateRulePayer(rule); err != nil {
+				t.Fatalf("validateRulePayer() error: %v", err)
+			}
+		})
 	}
 }
 
-func TestResolveRequestPayerErrors(t *testing.T) {
-	for name, payer := range map[string]string{
-		"empty": "",
-		// an all-zero payer is unset, not payer zero
-		"all-zero": uuid.Nil.String(),
+func TestValidateRulePayerRequiresOne(t *testing.T) {
+	for name, rule := range map[string]*base.ReportRequest_Rule{
+		"none":      {},
+		"empty spa": {Payer: &base.ReportRequest_Rule_Spa{}},
+		"empty pi":  {Payer: &base.ReportRequest_Rule_Pi{}},
+		// an all-zero PI is unset, not partner zero
+		"all-zero pi": {Payer: &base.ReportRequest_Rule_Pi{Pi: uuid.Nil.String()}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := resolveRequestPayer(payer); !errors.Is(err, ErrorPayerRequired) {
+			if err := validateRulePayer(rule); !errors.Is(err, ErrorPayerRequired) {
 				t.Fatalf("expected ErrorPayerRequired, got %v", err)
 			}
 		})
 	}
+}
 
-	t.Run("not a uuid", func(t *testing.T) {
-		if _, err := resolveRequestPayer("not-a-uuid"); err == nil || errors.Is(err, ErrorPayerRequired) {
-			t.Fatalf("expected a parse error for a malformed request payer, got %v", err)
-		}
+func TestValidateRulePayerRejectsMalformedPi(t *testing.T) {
+	// A PI that is not a UUID must not be sent: billing the wrong partner is
+	// worse than failing the call.
+	err := validateRulePayer(&base.ReportRequest_Rule{Payer: &base.ReportRequest_Rule_Pi{Pi: "not-a-uuid"}})
+	if err == nil || errors.Is(err, ErrorPayerRequired) {
+		t.Fatalf("expected a parse error for a malformed pi, got %v", err)
+	}
+}
+
+func TestValidateReportRulePayersChecksEveryRule(t *testing.T) {
+	err := validateReportRulePayers([]*base.ReportRequest_Rule{
+		{Payer: &base.ReportRequest_Rule_Spa{Spa: "coca-cola"}},
+		{},
 	})
-}
-
-func TestResolveRulePayerPrefersTheRule(t *testing.T) {
-	rule := uuid.New()
-	call := uuid.New() // the request-level payer
-
-	// The rule wins: the payer sits on the rule precisely so that one report can
-	// bill several clients, which a call-level override would flatten.
-	got, err := resolveRulePayer(rule.String(), call)
-	if err != nil {
-		t.Fatalf("resolveRulePayer() error: %v", err)
-	}
-	if got != rule {
-		t.Fatalf("resolveRulePayer() = %s, want the rule payer %s", got, rule)
-	}
-
-	// A rule that names nobody falls back to the call-level default.
-	if got, err = resolveRulePayer("", call); err != nil || got != call {
-		t.Fatalf("resolveRulePayer(\"\") = %s, %v; want %s, nil", got, err, call)
-	}
-
-	// An all-zero rule payer is "unset", not "payer 000...0".
-	if got, err = resolveRulePayer(uuid.Nil.String(), call); err != nil || got != call {
-		t.Fatalf("resolveRulePayer(nil uuid) = %s, %v; want %s, nil", got, err, call)
-	}
-}
-
-func TestResolveRulePayerErrors(t *testing.T) {
-	if _, err := resolveRulePayer("", uuid.Nil); !errors.Is(err, ErrorPayerRequired) {
-		t.Fatalf("expected ErrorPayerRequired, got %v", err)
-	}
-
-	// A malformed rule payer must not fall through to the call default: billing
-	// the wrong client is worse than failing the call.
-	if _, err := resolveRulePayer("not-a-uuid", uuid.New()); err == nil {
-		t.Fatal("expected a parse error for a malformed rule payer")
+	if !errors.Is(err, ErrorPayerRequired) {
+		t.Fatalf("expected ErrorPayerRequired for the second rule, got %v", err)
 	}
 }

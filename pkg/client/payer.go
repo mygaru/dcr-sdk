@@ -5,50 +5,53 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+
+	base "github.com/mygaru/dcr-sdk/gen/base1"
 )
 
-// ErrorPayerRequired is returned when a request names no payer.
-var ErrorPayerRequired = errors.New("payer uuid is required")
+// ErrorPayerRequired is returned when a report rule names no payer: neither an
+// SPA nor a PI.
+var ErrorPayerRequired = errors.New("report rule payer is required: set spa or pi")
 
-// resolveRequestPayer resolves the caller identity of one request.
+// validateRulePayer checks that a report rule names exactly one payer.
 //
-// The payer on the request is the caller's own identity: it resolves the user
-// identifiers, owns the tracking id and pays for the OTP decryption. It is
-// required.
-func resolveRequestPayer(requestPayer string) (uuid.UUID, error) {
-	if requestPayer != "" {
-		parsed, err := uuid.Parse(requestPayer)
+// The payer is a oneof, so protobuf itself keeps it to one of the two; what is
+// left to check is that it is set and not empty. An SPA is the SGW's own id and
+// is resolved by the cloud; a PI is a myGaru Partner ID and must be a UUID.
+func validateRulePayer(rule *base.ReportRequest_Rule) error {
+	switch payer := rule.GetPayer().(type) {
+	case *base.ReportRequest_Rule_Spa:
+		if payer.Spa == "" {
+			return ErrorPayerRequired
+		}
+		return nil
+	case *base.ReportRequest_Rule_Pi:
+		parsed, err := uuid.Parse(payer.Pi)
 		if err != nil {
-			return uuid.Nil, fmt.Errorf("payer %q in request is not a uuid: %w", requestPayer, err)
+			if payer.Pi == "" {
+				return ErrorPayerRequired
+			}
+			return fmt.Errorf("pi %q is not a uuid: %w", payer.Pi, err)
 		}
-		if parsed != uuid.Nil {
-			return parsed, nil
+		if parsed == uuid.Nil {
+			return ErrorPayerRequired
 		}
+		return nil
+	default:
+		return ErrorPayerRequired
 	}
-
-	return uuid.Nil, ErrorPayerRequired
 }
 
-// resolveRulePayer resolves the partner billed for one rule.
-//
-// A rule that already names a payer keeps it - that is the whole point of the
-// payer living on the rule: one request may bill several clients. A rule that
-// names nobody inherits the request-level payer, so a caller working for a
-// single client never has to set it.
-func resolveRulePayer(rulePayer string, requestPayer uuid.UUID) (uuid.UUID, error) {
-	if rulePayer != "" {
-		parsed, err := uuid.Parse(rulePayer)
-		if err != nil {
-			return uuid.Nil, fmt.Errorf("payer %q in rule is not a uuid: %w", rulePayer, err)
+// validateReportRulePayers checks the payer of every report rule. A request
+// with one rule lacking a payer is refused whole, so it is never part-billed.
+func validateReportRulePayers(rules []*base.ReportRequest_Rule) error {
+	for i, rule := range rules {
+		if rule == nil {
+			return fmt.Errorf("report rule %d must not be nil", i)
 		}
-		if parsed != uuid.Nil {
-			return parsed, nil
+		if err := validateRulePayer(rule); err != nil {
+			return fmt.Errorf("report rule %d: %w", i, err)
 		}
 	}
-
-	if requestPayer != uuid.Nil {
-		return requestPayer, nil
-	}
-
-	return uuid.Nil, ErrorPayerRequired
+	return nil
 }

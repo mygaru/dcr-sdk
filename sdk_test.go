@@ -17,9 +17,13 @@ import (
 
 const MaximumSimultaneousConnections = 4
 
-// testPayer is the caller identity the tests put on their requests. Requests
-// carry it themselves now, so there is no per-connection identity to set up.
+// testPayer is the PI the tests bill their report rules to.
 var testPayer = uuid.New()
+
+// testPI names testPayer as the payer of a report rule.
+func testPI() *base.ReportRequest_Rule_Pi {
+	return &base.ReportRequest_Rule_Pi{Pi: testPayer.String()}
+}
 
 func getTestClient(t *testing.T) *client.ShardedClient {
 	t.Helper()
@@ -68,7 +72,7 @@ func TestTargetReturnsTrackingIDAndReportUsesIt(t *testing.T) {
 			{Id: []byte(uuid.New().String()), Type: base.UID_DEVICE_ID},
 		},
 		Match: []*base.Match_Rule{
-			{TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO, SegmentIds: []uint32{1, 2, 3}, Payer: testPayer.String()},
+			{TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO, SegmentIds: []uint32{1, 2, 3}},
 		},
 	})
 	if nil != err {
@@ -85,14 +89,13 @@ func TestTargetReturnsTrackingIDAndReportUsesIt(t *testing.T) {
 	}
 
 	report := &base.ReportRequest{
-		Payer:      testPayer.String(),
 		TrackingId: resp.TrackingId,
 		Event:      base.EventType_EVENT_TYPE_CLICK,
 		Rules: []*base.ReportRequest_Rule{
 			{
-				TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO,
 				EventsCount: 1,
 				SegmentIds:  []uint32{1, 2, 3},
+				Payer:       testPI(),
 			},
 		},
 	}
@@ -131,26 +134,18 @@ func TestTargetUsesEveryConnectionInThePool(t *testing.T) {
 	}
 }
 
-func TestCallsRejectMissingPayer(t *testing.T) {
-	// No payer on the request: the SDK must refuse locally
+func TestReportRejectsRuleWithoutPayer(t *testing.T) {
+	// A rule without spa or pi: the SDK must refuse the whole report locally
 	// rather than send a request the cloud will reject.
 	server := startTestCloud(t, testcloud.Config{ServerID: 1024})
 	rpc := newTestClient(server.Addr(), 1)
 
-	req := testTargetRequest()
-	req.Match[0].Payer = ""
-
-	_, sc, err := rpc.Target(req)
-	if !errors.Is(err, client.ErrorPayerRequired) {
-		t.Fatalf("Target: expected ErrorPayerRequired, got %v", err)
-	}
-	if sc != base.RPCServerResponseCode_INVALID_REQUEST {
-		t.Fatalf("Target: expected INVALID_REQUEST, got %s", sc)
-	}
-
-	sc, err = rpc.Report(&base.ReportRequest{
+	sc, err := rpc.Report(&base.ReportRequest{
 		TrackingId: []byte("0400000000000001"),
-		Rules:      []*base.ReportRequest_Rule{{EventsCount: 1}},
+		Rules: []*base.ReportRequest_Rule{
+			{EventsCount: 1, Payer: testPI()},
+			{EventsCount: 1, Placement: 1},
+		},
 	})
 	if !errors.Is(err, client.ErrorPayerRequired) {
 		t.Fatalf("Report: expected ErrorPayerRequired, got %v", err)
@@ -158,21 +153,24 @@ func TestCallsRejectMissingPayer(t *testing.T) {
 	if sc != base.RPCServerResponseCode_INVALID_REQUEST {
 		t.Fatalf("Report: expected INVALID_REQUEST, got %s", sc)
 	}
+	select {
+	case got := <-server.Reports():
+		t.Fatalf("expected nothing to be sent, got %v", got)
+	case <-time.After(50 * time.Millisecond):
+	}
 }
 
-func TestTargetPutsPayerOnTheRequest(t *testing.T) {
+// TestTargetNamesNoPayer pins that Target carries no payer: the SGW of the
+// client certificate owns it, and the payer is chosen per rule in Report.
+func TestTargetNamesNoPayer(t *testing.T) {
 	server := startTestCloud(t, testcloud.Config{ServerID: 1024})
 	rpc := newTestClient(server.Addr(), 1)
 
-	req := testTargetRequest()
-	if _, _, err := rpc.Target(req); err != nil {
-		t.Fatalf("Target: %v", err)
-	}
-	if got := req.GetMatch()[0].GetPayer(); got != testPayer.String() {
-		t.Fatalf("expected the SDK to keep payer %s on the match rule, got %q", testPayer, got)
+	if _, sc, err := rpc.Target(testTargetRequest()); err != nil || sc != base.RPCServerResponseCode_OK {
+		t.Fatalf("Target: %s: %v", sc, err)
 	}
 	if got := server.Unauthorized(); got != 0 {
-		t.Fatalf("expected no request without a payer to reach the server, got %d", got)
+		t.Fatalf("expected no request to be refused, got %d", got)
 	}
 }
 
@@ -256,7 +254,7 @@ func TestTargetReturnsServerStatusError(t *testing.T) {
 func TestReportRejectsMissingTrackingID(t *testing.T) {
 	rpc := getTestClient(t)
 
-	sc, err := rpc.Report(&base.ReportRequest{Payer: testPayer.String()})
+	sc, err := rpc.Report(&base.ReportRequest{})
 	if nil == err {
 		t.Fatalf("expected missing tracking id error")
 	}
@@ -276,10 +274,9 @@ func TestReportSendsUnknownOriginNodeAnyway(t *testing.T) {
 
 	// FFFF is not this server's id, and the client never talked to that node.
 	if _, err := rpc.Report(&base.ReportRequest{
-		Payer:      testPayer.String(),
 		TrackingId: []byte("FFFF000000000001"),
 		Event:      base.EventType_EVENT_TYPE_IMPRESSION,
-		Rules:      []*base.ReportRequest_Rule{{EventsCount: 1}},
+		Rules:      []*base.ReportRequest_Rule{{EventsCount: 1, Payer: testPI()}},
 	}); err != nil {
 		t.Fatalf("expected the report to be sent, got %v", err)
 	}
@@ -338,7 +335,7 @@ func testTargetRequest() *base.TargetRequest {
 			{Id: []byte(uuid.New().String()), Type: base.UID_DEVICE_ID},
 		},
 		Match: []*base.Match_Rule{
-			{TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO, SegmentIds: []uint32{1, 2, 3}, Payer: testPayer.String()},
+			{TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO, SegmentIds: []uint32{1, 2, 3}},
 		},
 	}
 }
@@ -373,12 +370,12 @@ func nextReport(t *testing.T, server *testcloud.Server) *base.ReportRequest {
 	}
 }
 
-// TestTargetSurvivesConnectionChurn guards the reason the payer moved into the
-// request. While the payer lived on the TCP connection, the first Target/Report
-// after every disconnect was written to a fresh, unauthenticated connection and
-// rejected with UNAUTHORIZED "payer identity is missing". A self-describing
-// request cannot lose its identity to a reconnect, so no request may arrive
-// without a payer no matter how often the connection is dropped.
+// TestTargetSurvivesConnectionChurn guards against identity bound to the TCP
+// connection. While it lived there, the first Target/Report after every
+// disconnect was written to a fresh, unauthenticated connection and rejected
+// with UNAUTHORIZED "payer identity is missing". The identity is now the client
+// certificate of every connection, so no request may be refused no matter how
+// often the connection is dropped.
 func TestTargetSurvivesConnectionChurn(t *testing.T) {
 	server := startTestCloud(t, testcloud.Config{ServerID: 1024, DropConnAfterRequest: true})
 	rpc := newTestClient(server.Addr(), 1)
@@ -401,126 +398,68 @@ func TestTargetSurvivesConnectionChurn(t *testing.T) {
 	}
 }
 
-// TestReportBillsSeveralClientsInOneCall is the reason the payer moved onto the
-// rule: a platform reporting for its own clients names each of them per rule and
-// sends one report.
-func TestReportBillsSeveralClientsInOneCall(t *testing.T) {
-	clientA := uuid.New()
-	clientB := uuid.New()
-	platform := uuid.New()
+// TestReportBillsSeveralPayersInOneCall: the winner of each placement is
+// known only after the auction, so every report rule names its own payer - an
+// SPA of the SGW or a direct PI - and one report can bill several of them.
+func TestReportBillsSeveralPayersInOneCall(t *testing.T) {
+	directClient := uuid.New()
 
 	server := startTestCloud(t, testcloud.Config{ServerID: 1024})
 	rpc := newTestClient(server.Addr(), 1)
 
-	targetReq := testTargetRequest()
-	targetReq.Match[0].Payer = platform.String()
-	targetResp, _, err := rpc.Target(targetReq)
-	if err != nil {
-		t.Fatalf("target: %v", err)
-	}
-
-	req := &base.ReportRequest{
-		Payer:      platform.String(),
-		TrackingId: targetResp.GetTrackingId(),
-		Event:      base.EventType_EVENT_TYPE_IMPRESSION,
-		Rules: []*base.ReportRequest_Rule{
-			{TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO, EventsCount: 1, SegmentIds: []uint32{1}, Payer: clientA.String()},
-			{TrafficType: base.TrafficType_TRAFFIC_TYPE_DISPLAY, EventsCount: 2, SegmentIds: []uint32{2}, Payer: clientB.String()},
-			// No payer: inherits the request-level payer.
-			{TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO_SENSITIVE, EventsCount: 3, SegmentIds: []uint32{3}},
-		},
-	}
-
-	if _, err = rpc.Report(req); err != nil {
-		t.Fatalf("report: %v", err)
-	}
-
-	want := []string{clientA.String(), clientB.String(), platform.String()}
-	for i, rule := range req.GetRules() {
-		if rule.GetPayer() != want[i] {
-			t.Errorf("rule %d payer = %q, want %q", i, rule.GetPayer(), want[i])
-		}
-	}
-
-	got := nextReport(t, server)
-	for i, rule := range got.GetRules() {
-		if rule.GetPayer() != want[i] {
-			t.Errorf("rule %d payer on the wire = %q, want %q", i, rule.GetPayer(), want[i])
-		}
-	}
-	if n := server.Unauthorized(); n != 0 {
-		t.Fatalf("expected every rule to name a payer, got %d unattributed", n)
-	}
-}
-
-// TestTargetChecksSegmentsOfSeveralClients is the reason the payer sits on
-// Match.Rule: one Target can ask for the segments of several clients at once,
-// each rule naming the client whose segment access is evaluated.
-func TestTargetChecksSegmentsOfSeveralClients(t *testing.T) {
-	clientA := uuid.New()
-	clientB := uuid.New()
-	platform := uuid.New()
-
-	server := startTestCloud(t, testcloud.Config{ServerID: 1024})
-	rpc := newTestClient(server.Addr(), 1)
-
-	req := &base.TargetRequest{
+	targetResp, _, err := rpc.Target(&base.TargetRequest{
 		Uids: []*base.UID{
 			{Id: []byte(uuid.New().String()), Type: base.UID_DEVICE_ID},
 		},
 		Match: []*base.Match_Rule{
-			{TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO, SegmentIds: []uint32{1}, Payer: clientA.String()},
-			{TrafficType: base.TrafficType_TRAFFIC_TYPE_DISPLAY, SegmentIds: []uint32{2}, Payer: clientB.String()},
-			{TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO_SENSITIVE, SegmentIds: []uint32{3}, Payer: platform.String()},
+			{Placement: 0, TrafficType: base.TrafficType_TRAFFIC_TYPE_NATIVE, SegmentIds: []uint32{1, 2}},
+			{Placement: 1, TrafficType: base.TrafficType_TRAFFIC_TYPE_NATIVE, SegmentIds: []uint32{1, 2}},
+			{Placement: 2, TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO, SegmentIds: []uint32{3}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("target: %v", err)
+	}
+	if n := len(targetResp.GetMatch()); n != 3 {
+		t.Fatalf("expected a status per placement, got %d", n)
+	}
+
+	req := &base.ReportRequest{
+		TrackingId: targetResp.GetTrackingId(),
+		Event:      base.EventType_EVENT_TYPE_BILLING,
+		Rules: []*base.ReportRequest_Rule{
+			{Placement: 0, EventsCount: 1, SegmentIds: []uint32{1}, LI: 501, CmpID: 11, Payer: &base.ReportRequest_Rule_Spa{Spa: "coca-cola"}},
+			{Placement: 1, EventsCount: 1, SegmentIds: []uint32{2}, CmpID: 77, Payer: &base.ReportRequest_Rule_Pi{Pi: directClient.String()}},
+			{Placement: 2, EventsCount: 1, SegmentIds: []uint32{3}, LI: 502, CmpID: 11, Payer: &base.ReportRequest_Rule_Spa{Spa: "coca-cola"}},
 		},
 	}
-
-	if _, sc, err := rpc.Target(req); err != nil {
-		t.Fatalf("target: %s: %v", sc, err)
+	if _, err = rpc.Report(req); err != nil {
+		t.Fatalf("report: %v", err)
 	}
 
-	want := []string{clientA.String(), clientB.String(), platform.String()}
-	for i, rule := range req.GetMatch() {
-		if rule.GetPayer() != want[i] {
-			t.Errorf("match rule %d payer = %q, want %q", i, rule.GetPayer(), want[i])
+	got := nextReport(t, server)
+	if got.GetPayer() != "" {
+		t.Errorf("request-level payer on the wire = %q, want none", got.GetPayer())
+	}
+	wantSpa := []string{"coca-cola", "", "coca-cola"}
+	wantPi := []string{"", directClient.String(), ""}
+	for i, rule := range got.GetRules() {
+		if rule.GetPlacement() != uint32(i) {
+			t.Errorf("rule %d placement on the wire = %d", i, rule.GetPlacement())
+		}
+		if rule.GetSpa() != wantSpa[i] || rule.GetPi() != wantPi[i] {
+			t.Errorf("rule %d payer on the wire = spa %q pi %q, want spa %q pi %q",
+				i, rule.GetSpa(), rule.GetPi(), wantSpa[i], wantPi[i])
 		}
 	}
 	if n := server.Unauthorized(); n != 0 {
-		t.Fatalf("expected every rule to name a payer, got %d unattributed", n)
+		t.Fatalf("expected every rule to name a payer, got %d refused", n)
 	}
 }
 
-// TestRulePayerSurvivesTheRequestPayer pins that stamping the request-level
-// payer never overwrites a payer a rule already names - otherwise a mixed
-// request would silently collapse onto one client.
-func TestRulePayerSurvivesTheRequestPayer(t *testing.T) {
-	client := uuid.New()
-	platform := uuid.New()
-
-	rpc := newTestClient("127.0.0.1:1", 1)
-
-	req := &base.ReportRequest{
-		Payer:      platform.String(),
-		TrackingId: []byte("0400000000000001"),
-		Rules: []*base.ReportRequest_Rule{
-			{EventsCount: 1, Payer: client.String()},
-		},
-	}
-	// The call fails at the network, which is fine: the payers are stamped first.
-	_, _ = rpc.Report(req)
-
-	if got := req.GetRules()[0].GetPayer(); got != client.String() {
-		t.Fatalf("rule payer = %q, want the rule's own %s", got, client)
-	}
-	if got := req.GetPayer(); got != platform.String() {
-		t.Fatalf("request payer = %q, want %s", got, platform)
-	}
-}
-
-// TestTargetWithoutMatchRulesNeedsNoPayer follows from the payer living on the
-// match rule: a request that matches nothing has nobody to bill, so it must not
-// require an identity at all.
-func TestTargetWithoutMatchRulesNeedsNoPayer(t *testing.T) {
+// TestTargetWithoutMatchRules: a Target that checks no segments still resolves
+// the identifiers and returns a tracking id.
+func TestTargetWithoutMatchRules(t *testing.T) {
 	server := startTestCloud(t, testcloud.Config{ServerID: 1024})
 	rpc := newTestClient(server.Addr(), 1)
 

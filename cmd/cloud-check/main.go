@@ -48,7 +48,8 @@ var (
 	serverName = flag.String("serverName", "", "Name the RPC server certificate is verified for; the host of -addr when empty")
 	serverCA   = flag.String("serverCA", "", "PEM CA the RPC server certificate is verified against; the system roots when empty")
 	clientCA   = flag.String("clientCA", "", "PEM CA the client certificate is checked against before dialing; the myGaru CA the SDK carries when empty")
-	payer      = flag.String("payer", "", "Payer of the RPC Report; the partner named in -cert when empty")
+	pi         = flag.String("pi", "", "PI billed by the RPC Report rule; the partner named in -cert when empty")
+	spa        = flag.String("spa", "", "SPA billed by the RPC Report rule instead of -pi")
 
 	httpURL        = flag.String("httpURL", "", "Base URL of the HTTP transport; https:// and the host of -addr when empty")
 	tokenFile      = flag.String("tokenFile", "", "File holding the OAuth token of the HTTP checks; $"+tokenEnv+" when empty")
@@ -112,46 +113,46 @@ func rpcChecks() []Result {
 // The client is checked against -clientCA before anything is dialed, so a
 // certificate the cloud would refuse fails here, with the reason, rather than
 // as a closed connection.
-func newRPCClient() (*client.ShardedClient, string, error) {
+func newRPCClient() (*client.ShardedClient, reportPayer, error) {
 	if *certPath == "" || *keyPath == "" {
-		return nil, "", errors.New("-cert and -key are required (or -skipRPC)")
+		return nil, reportPayer{}, errors.New("-cert and -key are required (or -skipRPC)")
 	}
 
 	certPEM, err := os.ReadFile(*certPath)
 	if err != nil {
-		return nil, "", err
+		return nil, reportPayer{}, err
 	}
 	keyPEM, err := os.ReadFile(*keyPath)
 	if err != nil {
-		return nil, "", err
+		return nil, reportPayer{}, err
 	}
 
 	leaf, err := leafCertificate(certPEM)
 	if err != nil {
-		return nil, "", fmt.Errorf("-cert: %w", err)
+		return nil, reportPayer{}, fmt.Errorf("-cert: %w", err)
 	}
 	if time.Now().After(leaf.NotAfter) {
-		return nil, "", fmt.Errorf("-cert expired at %s", leaf.NotAfter.Format(time.RFC3339))
+		return nil, reportPayer{}, fmt.Errorf("-cert expired at %s", leaf.NotAfter.Format(time.RFC3339))
 	}
 
-	reqPayer := *payer
-	if reqPayer == "" {
-		reqPayer = mtls.GetUUID(leaf)
+	reqPayer := reportPayer{spa: *spa, pi: *pi}
+	if reqPayer.spa == "" && reqPayer.pi == "" {
+		reqPayer.pi = mtls.GetUUID(leaf)
 	}
 
 	name := *serverName
 	if name == "" {
 		if name, err = hostOf(*addr); err != nil {
-			return nil, "", err
+			return nil, reportPayer{}, err
 		}
 	}
 
 	cfg := dcr.MTLSConfig{CertPEM: certPEM, KeyPEM: keyPEM, ServerName: name}
 	if cfg.ServerRootCAs, err = loadPool(*serverCA); err != nil {
-		return nil, "", fmt.Errorf("-serverCA: %w", err)
+		return nil, reportPayer{}, fmt.Errorf("-serverCA: %w", err)
 	}
 	if cfg.ClientCertRoots, err = loadPool(*clientCA); err != nil {
-		return nil, "", fmt.Errorf("-clientCA: %w", err)
+		return nil, reportPayer{}, fmt.Errorf("-clientCA: %w", err)
 	}
 
 	cli, err := dcr.NewWithMTLS(&client.Configuration{
@@ -161,7 +162,7 @@ func newRPCClient() (*client.ShardedClient, string, error) {
 		MaxDialDuration:                *timeout,
 	}, cfg)
 	if err != nil {
-		return nil, "", fmt.Errorf("client certificate refused before dialing (pass the issuing CA in -clientCA if it is not the myGaru CA): %w", err)
+		return nil, reportPayer{}, fmt.Errorf("client certificate refused before dialing (pass the issuing CA in -clientCA if it is not the myGaru CA): %w", err)
 	}
 
 	return cli, reqPayer, nil

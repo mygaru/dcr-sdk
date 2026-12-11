@@ -22,6 +22,9 @@ option features.field_presence = IMPLICIT;
 
 package target;
 
+// The Target belongs to the SGW of the client certificate (its CN): the SGW
+// pays for the OTP decryption, and only it may Report on the tracking_id. The
+// request names no payer; each Report rule does.
 message TargetRequest {
   // Field 7 held a single request-level payer. The payer now lives on each
   // match rule so that one request can check the segments of several clients.
@@ -35,7 +38,7 @@ message TargetRequest {
   // Rules for private frequency capping validation.
   repeated frequency.Frequency.Rule frequency = 2;
 
-  // List of segment matching rules to evaluate.
+  // List of segment matching rules to evaluate, one or more per placement.
   repeated match.Match.Rule match = 3;
 
   // By default, Cloud returns an error if at least one segment check fails.

@@ -100,7 +100,7 @@ func TestRunRPCChecksReportsTheTargetsTrackingID(t *testing.T) {
 	tracking := []byte("0123456789abcdef")
 	f := &fakeRPC{targetResp: &base.TargetResponse{TrackingId: tracking}, targetStatus: base.RPCServerResponseCode_OK}
 
-	results := runRPCChecks(f, "11111111-1111-1111-1111-111111111111", &base.UID{Id: []byte("d"), Type: base.UID_DEVICE_ID})
+	results := runRPCChecks(f, reportPayer{pi: "11111111-1111-1111-1111-111111111111"}, &base.UID{Id: []byte("d"), Type: base.UID_DEVICE_ID})
 
 	want := map[string]Outcome{"rpc.target": Pass, "rpc.report": Pass, "rpc.touch": Warn}
 	if got := outcomes(results); !equalOutcomes(got, want) {
@@ -123,7 +123,7 @@ func TestRunRPCChecksReportsTheTargetsTrackingID(t *testing.T) {
 func TestRunRPCChecksReportsWithoutATrackingID(t *testing.T) {
 	f := &fakeRPC{targetStatus: base.RPCServerResponseCode_NETWORK_ERROR, targetErr: errors.New("dial timeout")}
 
-	results := runRPCChecks(f, "11111111-1111-1111-1111-111111111111", &base.UID{Id: []byte("d"), Type: base.UID_DEVICE_ID})
+	results := runRPCChecks(f, reportPayer{pi: "11111111-1111-1111-1111-111111111111"}, &base.UID{Id: []byte("d"), Type: base.UID_DEVICE_ID})
 
 	if got := outcomes(results)["rpc.target"]; got != Fail {
 		t.Errorf("rpc.target = %s, want FAIL", got)
@@ -136,7 +136,7 @@ func TestRunRPCChecksReportsWithoutATrackingID(t *testing.T) {
 func TestRunRPCChecksWithoutPayer(t *testing.T) {
 	f := &fakeRPC{targetResp: &base.TargetResponse{}, targetStatus: base.RPCServerResponseCode_OK}
 
-	results := runRPCChecks(f, "", &base.UID{Id: []byte("d"), Type: base.UID_DEVICE_ID})
+	results := runRPCChecks(f, reportPayer{}, &base.UID{Id: []byte("d"), Type: base.UID_DEVICE_ID})
 
 	if got := outcomes(results)["rpc.report"]; got != Fail {
 		t.Errorf("rpc.report = %s, want FAIL", got)

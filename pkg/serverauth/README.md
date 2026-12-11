@@ -2,7 +2,7 @@
 
 `serverauth` keeps the RPC connection identity: the partner UUID read from the client certificate of an mTLS connection.
 
-The SDK connects with mTLS only. `fastrpc` still accepts a plaintext client on a listener whose `Server.TLSConfig` is set - it exchanges its own handshake first and starts TLS only for clients that ask for it - so a server that serves mTLS only has to refuse the requests of a connection that carries no identity (see below).
+The SDK connects with mTLS only. A server must still refuse the requests of a connection that carries no identity (see below): `fastrpc` exchanges its own handshake before TLS starts, so the listener alone does not guarantee a client certificate.
 
 ## Server setup
 
@@ -39,12 +39,12 @@ go server.Serve(ln)
 
 ## Business handlers
 
-A connection that completed the mTLS handshake carries the certificate's UUID; a plaintext one carries none and is refused:
+A connection that completed the mTLS handshake carries the certificate's UUID; a connection without one is refused:
 
 ```go
 func Target(ctx *contract.RequestCtx) {
-	// the partner the certificate was issued to; the payer itself travels in
-	// the request
+	// the partner (SGW) the certificate was issued to; the payer of a
+	// Report is named on each rule
 	partnerID, ok := serverauth.GetUUID(ctx.Conn())
 	if !ok {
 		handlers.WriteError(ctx, base.RPCServerResponseCode_UNAUTHORIZED, fmt.Errorf("mTLS client certificate is required"))
@@ -57,6 +57,5 @@ func Target(ctx *contract.RequestCtx) {
 
 ## Notes
 
-`SetUUID` binds an identity to a connection by other means. It is what the
-deprecated per-connection `contract.Auth` handshake of pre-mTLS SDKs used, and
-goes with it.
+`SetUUID` binds an identity to a connection by other means. It is deprecated
+and will be removed.

@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	base "github.com/mygaru/dcr-sdk/gen/base1"
 	"github.com/mygaru/dcr-sdk/internal/testcloud"
 )
@@ -110,7 +109,7 @@ func TestNewWithMTLSWithoutServerName(t *testing.T) {
 
 	req := &base.TargetRequest{
 		Uids:  []*base.UID{{Id: []byte("device-id"), Type: base.UID_DEVICE_ID}},
-		Match: []*base.Match_Rule{{TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO, SegmentIds: []uint32{1}, Payer: uuid.NewString()}},
+		Match: []*base.Match_Rule{{TrafficType: base.TrafficType_TRAFFIC_TYPE_VIDEO, SegmentIds: []uint32{1}}},
 	}
 
 	if _, sc, err := cli.Target(req); err != nil || sc != base.RPCServerResponseCode_OK {

@@ -21,13 +21,16 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// The Target belongs to the SGW of the client certificate (its CN): the SGW
+// pays for the OTP decryption, and only it may Report on the tracking_id. The
+// request names no payer; each Report rule does.
 type TargetRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// List of user identifiers currently available.
 	Uids []*UID `protobuf:"bytes,1,rep,name=uids" json:"uids,omitempty"`
 	// Rules for private frequency capping validation.
 	Frequency []*Frequency_Rule `protobuf:"bytes,2,rep,name=frequency" json:"frequency,omitempty"`
-	// List of segment matching rules to evaluate.
+	// List of segment matching rules to evaluate, one or more per placement.
 	Match []*Match_Rule `protobuf:"bytes,3,rep,name=match" json:"match,omitempty"`
 	// By default, Cloud returns an error if at least one segment check fails.
 	// This behavior can be overridden by setting individual_errors = true.

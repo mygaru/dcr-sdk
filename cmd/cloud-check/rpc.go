@@ -49,7 +49,7 @@ func rpcOutcome(status base.RPCServerResponseCode, err error) (Outcome, string) 
 // OTP is decrypted either. When the Target got no tracking id the Report still
 // goes out, with an id of zeros that no node owns: it is answered INVALID_REQUEST
 // locally, which is all the check needs.
-func runRPCChecks(cli rpcClient, payer string, uid *base.UID) []Result {
+func runRPCChecks(cli rpcClient, payer reportPayer, uid *base.UID) []Result {
 	var results []Result
 
 	var trackingID []byte
@@ -69,8 +69,8 @@ func runRPCChecks(cli rpcClient, payer string, uid *base.UID) []Result {
 
 	// The SDK refuses a Report without a payer before sending it, with a status
 	// that would read as the cloud's answer.
-	if payer == "" {
-		results = append(results, Result{Name: "rpc.report", Outcome: Fail, Detail: "no payer: the certificate names no partner, pass -payer"})
+	if !payer.set() {
+		results = append(results, Result{Name: "rpc.report", Outcome: Fail, Detail: "no payer: the certificate names no partner, pass -pi or -spa"})
 	} else {
 		results = append(results, sendReport(cli, payer, trackingID))
 	}
@@ -86,17 +86,35 @@ func runRPCChecks(cli rpcClient, payer string, uid *base.UID) []Result {
 	return results
 }
 
-func sendReport(cli rpcClient, payer string, trackingID []byte) Result {
+func sendReport(cli rpcClient, payer reportPayer, trackingID []byte) Result {
+	rule := zeroBillingReportRule()
+	payer.apply(rule)
+
 	st := time.Now()
 	status, err := cli.Report(&base.ReportRequest{
 		TrackingId: trackingID,
-		Payer:      payer,
 		Event:      base.EventType_EVENT_TYPE_IMPRESSION,
-		Rules:      []*base.ReportRequest_Rule{zeroBillingReportRule()},
+		Rules:      []*base.ReportRequest_Rule{rule},
 	})
 	outcome, detail := rpcOutcome(status, err)
 
 	return Result{Name: "rpc.report", Outcome: outcome, Detail: detail, Took: time.Since(st)}
+}
+
+// reportPayer is the payer of the check's Report rule: the SPA when set,
+// otherwise the PI.
+type reportPayer struct {
+	spa, pi string
+}
+
+func (p reportPayer) set() bool { return p.spa != "" || p.pi != "" }
+
+func (p reportPayer) apply(rule *base.ReportRequest_Rule) {
+	if p.spa != "" {
+		rule.Payer = &base.ReportRequest_Rule_Spa{Spa: p.spa}
+		return
+	}
+	rule.Payer = &base.ReportRequest_Rule_Pi{Pi: p.pi}
 }
 
 // zeroBillingReportRule is a valid report rule that bills nothing: the cloud

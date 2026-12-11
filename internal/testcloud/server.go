@@ -67,7 +67,7 @@ type Server struct {
 	// came with.
 	lastCaller atomic.Pointer[uuid.UUID]
 
-	// unauthorized counts Target/Report requests refused for a missing payer
+	// unauthorized counts Report requests refused for a rule without a payer
 	// or a connection without a client certificate.
 	unauthorized atomic.Uint64
 
@@ -99,21 +99,27 @@ func (s *Server) LastCaller() uuid.UUID {
 // errNoTLSConfig is returned by Start and ListenAndServe without Config.TLSConfig.
 var errNoTLSConfig = fmt.Errorf("test-cloud serves mTLS only: TLSConfig is required")
 
-// requestPayer resolves the payer a request names. The payer travels in every
-// request; a request without one is refused.
-func (s *Server) requestPayer(requestPayer string) (uuid.UUID, error) {
-	if requestPayer != "" {
-		payerID, err := uuid.Parse(requestPayer)
-		if err != nil {
-			return uuid.Nil, fmt.Errorf("payer %q is not a uuid: %w", requestPayer, err)
+// rulePayer checks that a report rule names its payer: exactly one of an SPA
+// (any non-empty id) or a PI (a non-nil partner UUID). A rule without one is
+// refused.
+func (s *Server) rulePayer(rule *base.ReportRequest_Rule) error {
+	switch payer := rule.GetPayer().(type) {
+	case *base.ReportRequest_Rule_Spa:
+		if payer.Spa != "" {
+			return nil
 		}
-		if payerID != uuid.Nil {
-			return payerID, nil
+	case *base.ReportRequest_Rule_Pi:
+		payerID, err := uuid.Parse(payer.Pi)
+		if err != nil && payer.Pi != "" {
+			return fmt.Errorf("pi %q is not a uuid: %w", payer.Pi, err)
+		}
+		if err == nil && payerID != uuid.Nil {
+			return nil
 		}
 	}
 
 	s.unauthorized.Add(1)
-	return uuid.Nil, fmt.Errorf("payer is missing")
+	return fmt.Errorf("payer is missing: set spa or pi")
 }
 
 // dropConn closes conn after a short delay, emulating an idle timeout or a
@@ -281,15 +287,7 @@ func (s *Server) handleTarget(ctx *contract.RequestCtx) {
 		return
 	}
 
-	// The payer lives on the match rules: each one names the client whose
-	// segment access is checked. A request with no match rules needs no payer.
-	for i, rule := range req.GetMatch() {
-		if _, err := s.requestPayer(rule.GetPayer()); err != nil {
-			writeError(ctx, base.RPCServerResponseCode_UNAUTHORIZED, fmt.Errorf("match rule %d: %w", i, err))
-			return
-		}
-	}
-
+	// Target names no payer: the payer is chosen per rule in Report.
 	if s.cfg.TargetStatus != base.RPCServerResponseCode_OK {
 		writeError(ctx, s.cfg.TargetStatus, fmt.Errorf("target failed"))
 		return
@@ -325,15 +323,10 @@ func (s *Server) handleReport(ctx *contract.RequestCtx) {
 		return
 	}
 
-	if _, err := s.requestPayer(req.GetPayer()); err != nil {
-		writeError(ctx, base.RPCServerResponseCode_UNAUTHORIZED, err)
-		return
-	}
-
-	// Every rule names its own billed client, so each one has to resolve too.
+	// Every rule names its own payer; req.Payer is deprecated and ignored.
 	for i, rule := range req.GetRules() {
-		if _, err := s.requestPayer(rule.GetPayer()); err != nil {
-			writeError(ctx, base.RPCServerResponseCode_UNAUTHORIZED, fmt.Errorf("rule %d: %w", i, err))
+		if err := s.rulePayer(rule); err != nil {
+			writeError(ctx, base.RPCServerResponseCode_INVALID_REQUEST, fmt.Errorf("rule %d: %w", i, err))
 			return
 		}
 	}

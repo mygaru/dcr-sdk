@@ -27,20 +27,9 @@ message ReportRequest {
   // of being rejected.
   reserved 4;
 
-  // payer is the UUID of the calling partner, in canonical text form
-  // ("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"). It is REQUIRED.
-  //
-  // This is the caller's own identity, not a billing target: it resolves the
-  // user identifiers, owns the tracking id that Target returns, and pays for the
-  // OTP decryption. The partner billed for a segment check or a touch is named
-  // per rule instead, so one request can cover several clients.
-  //
-  // It also replaces the per-connection contract.Auth handshake: the identity
-  // used to be bound to the TCP connection, so any reconnect between the auth
-  // check and the write produced an UNAUTHORIZED "payer identity is missing" for
-  // a request that was otherwise valid. A request that carries its payer cannot
-  // lose it to a reconnect.
-  string payer = 5;
+  // Deprecated and ignored. The reporting partner is the SGW of the client
+  // certificate (its CN); the payer is named on every rule.
+  string payer = 5 [deprecated = true];
 
   // Tracking id for BE reporting
   bytes tracking_id = 1;
@@ -51,17 +40,24 @@ message ReportRequest {
   repeated Rule rules = 3;
 
   message Rule {
-    common.TrafficType traffic_type = 1;
+    // 7 was `string payer`, a partner UUID. It became the payer oneof below;
+    // the number is reserved so a UUID from an old client is never read as an
+    // SPA or a PI.
+    reserved 7;
+
+    // Deprecated: the price is set by the traffic type of the placement in
+    // Target. Ignored when placement is set.
+    common.TrafficType traffic_type = 1 [deprecated = true];
 
     // Total count of events
     uint32 events_count = 2;
 
-    // List of segment identifiers
+    // Segments used for the decision. Each must have been checked in the
+    // Target for this placement, and the payer must have access to it.
     repeated uint32 segment_ids = 3;
 
     // Rules for increasing frequency capping keys.
     repeated uint64 frequency = 4;
-
 
     // Adv Line Item ID
     uint32 LI = 5;
@@ -69,16 +65,24 @@ message ReportRequest {
     // Adv Campaign ID
     uint32 CmpID = 6;
 
-    // payer is the UUID of the partner billed for this rule, in canonical text
-    // form ("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx").
-    //
-    // It sits on the rule so that a single request can cover segments belonging
-    // to several different clients - a platform acting for its own clients bills
-    // each of them in one call. Segment access is evaluated against this payer.
-    //
-    // When left empty the SDK fills it in from the request-level payer, so a
-    // caller working for one client only never has to set it.
-    string payer = 7;
-  }
+    // The Match.Rule.placement of the Target this rule reports on. Reports
+    // are deduplicated by tracking_id, event and placement: a repeat of a
+    // placement already reported for the event is answered OK and not billed
+    // again.
+    uint32 placement = 8;
 
+    // Who is billed for the rule. Required: exactly one.
+    oneof payer {
+      // Primary way to name the payer.
+      // Service Partner Advertiser id, as the SGW knows it. The cloud
+      // resolves it to the SPA's Partner Instance, or to its Service Partner
+      // when the SPA has none, and bills that partner.
+      string spa = 9;
+
+      // myGaru Partner ID (UUID, canonical text form) of a direct client of
+      // myGaru linked to this SGW. Billed as is. For backward compatibility
+      // only, for clients that already bill by partner UUID; use spa.
+      string pi = 10;
+    }
+  }
 }

@@ -22,21 +22,21 @@ message Match {
 
   // Describes a match rule
   message Rule {
+    // 4 held the partner billed for the rule. The payer is chosen per rule in
+    // Report, where the winner of the slot is known; Target checks segments for
+    // the SGW of the client certificate and names no payer. 2 was never assigned.
+    reserved 2, 4;
+
+    // Traffic type of the placement: it sets the price of every Report on it.
+    // Placements of one Target may have different traffic types, and several
+    // rules may share one.
     common.TrafficType traffic_type = 1;
     repeated uint32 segment_ids = 3;
 
-    // payer is the UUID of the partner billed for this rule, in canonical text
-    // form ("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx").
-    //
-    // It sits on the rule so that a single request can cover segments belonging
-    // to several different clients - a platform acting for its own clients bills
-    // each of them in one call. Segment access is evaluated against this payer.
-    //
-    // When left empty the SDK fills it in from the request-level payer, so a
-    // caller working for one client only never has to set it.
-    // 4 is the first number this message has never used: 1 and 3 have been
-    // taken since it was introduced, and 2 was never assigned.
-    string payer = 4;
+    // placement identifies the slot (MGID: the widget slot) the rule is for,
+    // unique within one TargetRequest. Report names it on every rule, and
+    // the cloud deduplicates Reports by tracking_id, event and placement.
+    uint32 placement = 5;
   }
 
   // Response description for a match

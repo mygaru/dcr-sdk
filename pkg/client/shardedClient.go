@@ -13,7 +13,6 @@ import (
 
 	"github.com/aradilov/fastrpc"
 	"github.com/aradilov/uniqid"
-	"github.com/google/uuid"
 	base "github.com/mygaru/dcr-sdk/gen/base1"
 	"github.com/mygaru/dcr-sdk/internal/sdkutil"
 	"github.com/mygaru/dcr-sdk/pkg/contract"
@@ -162,15 +161,10 @@ func (sh *clientsGroup) getClient() *client {
 // Obtain identification accuracy to determine the validity and reliability of the response.
 // For more details, see here: [LINK]
 //
-// Each match rule names the client whose segments are checked, in
-// req.Match[i].Payer, and is refused without one. A request with no match rules
-// needs no payer at all - it only resolves the identifiers and returns a
-// tracking id.
+// The Target belongs to the SGW of the client certificate and names no payer:
+// each match rule declares a placement, and the payer is chosen per rule in
+// Report, once the winner of the placement is known.
 func (sc *ShardedClient) Target(req *base.TargetRequest) (*base.TargetResponse, base.RPCServerResponseCode, error) {
-	if err := applyMatchRulePayers(req.GetMatch(), uuid.Nil); err != nil {
-		return nil, base.RPCServerResponseCode_INVALID_REQUEST, err
-	}
-
 	shard := sc.getGroup()
 	cl := shard.getClient()
 	res, statusCode, err := cl.doUnary(req, &base.TargetResponse{}, contract.Target)
@@ -184,18 +178,17 @@ func (sc *ShardedClient) Target(req *base.TargetRequest) (*base.TargetResponse, 
 // This mechanism is used to record statistical data and perform settlements between system users as part of the third-party billing strategy.
 // For more details, see here: [LINK]
 //
-// req.Payer is the caller's own identity and is required. Each rule may
-// name the client it is billed to in req.Rules[i].Payer; rules that leave it
-// empty inherit req.Payer.
+// Every rule names the placement it reports on and its payer: exactly one of
+// Spa or Pi. A rule without a payer fails the whole request locally with
+// ErrorPayerRequired and INVALID_REQUEST - nothing is sent. req.Payer is
+// deprecated and ignored by the cloud; the reporting partner is the SGW of the
+// client certificate.
 func (sc *ShardedClient) Report(req *base.ReportRequest) (base.RPCServerResponseCode, error) {
 	if nil == req.TrackingId {
 		return base.RPCServerResponseCode_UNKNOWN, fmt.Errorf("tracking id is required")
 	}
 
-	if err := sc.applyPayers(req.GetPayer(), func(payer uuid.UUID) error {
-		req.Payer = payer.String()
-		return applyReportRulePayers(req.GetRules(), payer)
-	}); err != nil {
+	if err := validateReportRulePayers(req.GetRules()); err != nil {
 		return base.RPCServerResponseCode_INVALID_REQUEST, err
 	}
 
@@ -321,57 +314,6 @@ func (sc *ShardedClient) Ident(req *base.IdentRequest) (*base.IdentResponse, bas
 		return nil, statusCode, err
 	}
 	return res.(*base.IdentResponse), statusCode, nil
-}
-
-// applyPayers resolves the request-level payer and hands it to stamp, which
-// writes it onto the request and onto every rule that names no payer of its own.
-//
-// The rule sets themselves are not validated here: rule counts, traffic types
-// and event counts are the cloud's contract, and duplicating them would only
-// change which error a caller sees.
-func (sc *ShardedClient) applyPayers(requestPayer string, stamp func(uuid.UUID) error) error {
-	payer, err := resolveRequestPayer(requestPayer)
-	if err != nil {
-		return err
-	}
-	return stamp(payer)
-}
-
-// applyMatchRulePayers stamps the billed client onto every Target match rule.
-//
-// defaultPayer may be uuid.Nil: a request with no match rules needs no payer,
-// and a request whose every rule names a client needs no default either.
-func applyMatchRulePayers(rules []*base.Match_Rule, defaultPayer uuid.UUID) error {
-	for i, rule := range rules {
-		if rule == nil {
-			return fmt.Errorf("match rule %d must not be nil", i)
-		}
-
-		resolved, err := resolveRulePayer(rule.GetPayer(), defaultPayer)
-		if err != nil {
-			return fmt.Errorf("match rule %d: %w", i, err)
-		}
-		rule.Payer = resolved.String()
-	}
-
-	return nil
-}
-
-// applyReportRulePayers stamps the billed client onto every report rule.
-func applyReportRulePayers(rules []*base.ReportRequest_Rule, requestPayer uuid.UUID) error {
-	for i, rule := range rules {
-		if rule == nil {
-			return fmt.Errorf("report rule %d must not be nil", i)
-		}
-
-		resolved, err := resolveRulePayer(rule.GetPayer(), requestPayer)
-		if err != nil {
-			return fmt.Errorf("report rule %d: %w", i, err)
-		}
-		rule.Payer = resolved.String()
-	}
-
-	return nil
 }
 
 // IsValidTrackingID reports whether trackingId is well formed, i.e. whether it

@@ -24,19 +24,10 @@ const (
 // A stream of events to be reported
 type ReportRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// payer is the UUID of the calling partner, in canonical text form
-	// ("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"). It is REQUIRED.
+	// Deprecated and ignored. The reporting partner is the SGW of the client
+	// certificate (its CN); the payer is named on every rule.
 	//
-	// This is the caller's own identity, not a billing target: it resolves the
-	// user identifiers, owns the tracking id that Target returns, and pays for the
-	// OTP decryption. The partner billed for a segment check or a touch is named
-	// per rule instead, so one request can cover several clients.
-	//
-	// It also replaces the per-connection contract.Auth handshake: the identity
-	// used to be bound to the TCP connection, so any reconnect between the auth
-	// check and the write produced an UNAUTHORIZED "payer identity is missing" for
-	// a request that was otherwise valid. A request that carries its payer cannot
-	// lose it to a reconnect.
+	// Deprecated: Marked as deprecated in base/v1/rpc.report.proto.
 	Payer string `protobuf:"bytes,5,opt,name=payer" json:"payer,omitempty"`
 	// Tracking id for BE reporting
 	TrackingId []byte `protobuf:"bytes,1,opt,name=tracking_id,json=trackingId" json:"tracking_id,omitempty"`
@@ -77,6 +68,7 @@ func (*ReportRequest) Descriptor() ([]byte, []int) {
 	return file_base_v1_rpc_report_proto_rawDescGZIP(), []int{0}
 }
 
+// Deprecated: Marked as deprecated in base/v1/rpc.report.proto.
 func (x *ReportRequest) GetPayer() string {
 	if x != nil {
 		return x.Payer
@@ -106,11 +98,16 @@ func (x *ReportRequest) GetRules() []*ReportRequest_Rule {
 }
 
 type ReportRequest_Rule struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	TrafficType TrafficType            `protobuf:"varint,1,opt,name=traffic_type,json=trafficType,enum=common.TrafficType" json:"traffic_type,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Deprecated: the price is set by the traffic type of the placement in
+	// Target. Ignored when placement is set.
+	//
+	// Deprecated: Marked as deprecated in base/v1/rpc.report.proto.
+	TrafficType TrafficType `protobuf:"varint,1,opt,name=traffic_type,json=trafficType,enum=common.TrafficType" json:"traffic_type,omitempty"`
 	// Total count of events
 	EventsCount uint32 `protobuf:"varint,2,opt,name=events_count,json=eventsCount" json:"events_count,omitempty"`
-	// List of segment identifiers
+	// Segments used for the decision. Each must have been checked in the
+	// Target for this placement, and the payer must have access to it.
 	SegmentIds []uint32 `protobuf:"varint,3,rep,packed,name=segment_ids,json=segmentIds" json:"segment_ids,omitempty"`
 	// Rules for increasing frequency capping keys.
 	Frequency []uint64 `protobuf:"varint,4,rep,packed,name=frequency" json:"frequency,omitempty"`
@@ -118,16 +115,18 @@ type ReportRequest_Rule struct {
 	LI uint32 `protobuf:"varint,5,opt,name=LI" json:"LI,omitempty"`
 	// Adv Campaign ID
 	CmpID uint32 `protobuf:"varint,6,opt,name=CmpID" json:"CmpID,omitempty"`
-	// payer is the UUID of the partner billed for this rule, in canonical text
-	// form ("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx").
+	// The Match.Rule.placement of the Target this rule reports on. Reports
+	// are deduplicated by tracking_id, event and placement: a repeat of a
+	// placement already reported for the event is answered OK and not billed
+	// again.
+	Placement uint32 `protobuf:"varint,8,opt,name=placement" json:"placement,omitempty"`
+	// Who is billed for the rule. Required: exactly one.
 	//
-	// It sits on the rule so that a single request can cover segments belonging
-	// to several different clients - a platform acting for its own clients bills
-	// each of them in one call. Segment access is evaluated against this payer.
+	// Types that are valid to be assigned to Payer:
 	//
-	// When left empty the SDK fills it in from the request-level payer, so a
-	// caller working for one client only never has to set it.
-	Payer         string `protobuf:"bytes,7,opt,name=payer" json:"payer,omitempty"`
+	//	*ReportRequest_Rule_Spa
+	//	*ReportRequest_Rule_Pi
+	Payer         isReportRequest_Rule_Payer `protobuf_oneof:"payer"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -162,6 +161,7 @@ func (*ReportRequest_Rule) Descriptor() ([]byte, []int) {
 	return file_base_v1_rpc_report_proto_rawDescGZIP(), []int{0, 0}
 }
 
+// Deprecated: Marked as deprecated in base/v1/rpc.report.proto.
 func (x *ReportRequest_Rule) GetTrafficType() TrafficType {
 	if x != nil {
 		return x.TrafficType
@@ -204,33 +204,85 @@ func (x *ReportRequest_Rule) GetCmpID() uint32 {
 	return 0
 }
 
-func (x *ReportRequest_Rule) GetPayer() string {
+func (x *ReportRequest_Rule) GetPlacement() uint32 {
+	if x != nil {
+		return x.Placement
+	}
+	return 0
+}
+
+func (x *ReportRequest_Rule) GetPayer() isReportRequest_Rule_Payer {
 	if x != nil {
 		return x.Payer
 	}
+	return nil
+}
+
+func (x *ReportRequest_Rule) GetSpa() string {
+	if x != nil {
+		if x, ok := x.Payer.(*ReportRequest_Rule_Spa); ok {
+			return x.Spa
+		}
+	}
 	return ""
 }
+
+func (x *ReportRequest_Rule) GetPi() string {
+	if x != nil {
+		if x, ok := x.Payer.(*ReportRequest_Rule_Pi); ok {
+			return x.Pi
+		}
+	}
+	return ""
+}
+
+type isReportRequest_Rule_Payer interface {
+	isReportRequest_Rule_Payer()
+}
+
+type ReportRequest_Rule_Spa struct {
+	// Primary way to name the payer.
+	// Service Partner Advertiser id, as the SGW knows it. The cloud
+	// resolves it to the SPA's Partner Instance, or to its Service Partner
+	// when the SPA has none, and bills that partner.
+	Spa string `protobuf:"bytes,9,opt,name=spa,oneof"`
+}
+
+type ReportRequest_Rule_Pi struct {
+	// myGaru Partner ID (UUID, canonical text form) of a direct client of
+	// myGaru linked to this SGW. Billed as is. For backward compatibility
+	// only, for clients that already bill by partner UUID; use spa.
+	Pi string `protobuf:"bytes,10,opt,name=pi,oneof"`
+}
+
+func (*ReportRequest_Rule_Spa) isReportRequest_Rule_Payer() {}
+
+func (*ReportRequest_Rule_Pi) isReportRequest_Rule_Payer() {}
 
 var File_base_v1_rpc_report_proto protoreflect.FileDescriptor
 
 const file_base_v1_rpc_report_proto_rawDesc = "" +
 	"\n" +
-	"\x18base/v1/rpc.report.proto\x12\x06report\x1a\x14base/v1/common.proto\"\x86\x03\n" +
-	"\rReportRequest\x12\x14\n" +
-	"\x05payer\x18\x05 \x01(\tR\x05payer\x12\x1f\n" +
+	"\x18base/v1/rpc.report.proto\x12\x06report\x1a\x14base/v1/common.proto\"\xcb\x03\n" +
+	"\rReportRequest\x12\x18\n" +
+	"\x05payer\x18\x05 \x01(\tB\x02\x18\x01R\x05payer\x12\x1f\n" +
 	"\vtracking_id\x18\x01 \x01(\fR\n" +
 	"trackingId\x12'\n" +
 	"\x05event\x18\x02 \x01(\x0e2\x11.common.EventTypeR\x05event\x120\n" +
-	"\x05rules\x18\x03 \x03(\v2\x1a.report.ReportRequest.RuleR\x05rules\x1a\xdc\x01\n" +
-	"\x04Rule\x126\n" +
-	"\ftraffic_type\x18\x01 \x01(\x0e2\x13.common.TrafficTypeR\vtrafficType\x12!\n" +
+	"\x05rules\x18\x03 \x03(\v2\x1a.report.ReportRequest.RuleR\x05rules\x1a\x9d\x02\n" +
+	"\x04Rule\x12:\n" +
+	"\ftraffic_type\x18\x01 \x01(\x0e2\x13.common.TrafficTypeB\x02\x18\x01R\vtrafficType\x12!\n" +
 	"\fevents_count\x18\x02 \x01(\rR\veventsCount\x12\x1f\n" +
 	"\vsegment_ids\x18\x03 \x03(\rR\n" +
 	"segmentIds\x12\x1c\n" +
 	"\tfrequency\x18\x04 \x03(\x04R\tfrequency\x12\x0e\n" +
 	"\x02LI\x18\x05 \x01(\rR\x02LI\x12\x14\n" +
-	"\x05CmpID\x18\x06 \x01(\rR\x05CmpID\x12\x14\n" +
-	"\x05payer\x18\a \x01(\tR\x05payerJ\x04\b\x04\x10\x05B:B\tMyGaruSDKZ(github.com/mygaru/dcr-sdk/gen/base1;base\x92\x03\x02\b\x02b\beditionsp\xe8\a"
+	"\x05CmpID\x18\x06 \x01(\rR\x05CmpID\x12\x1c\n" +
+	"\tplacement\x18\b \x01(\rR\tplacement\x12\x12\n" +
+	"\x03spa\x18\t \x01(\tH\x00R\x03spa\x12\x10\n" +
+	"\x02pi\x18\n" +
+	" \x01(\tH\x00R\x02piB\a\n" +
+	"\x05payerJ\x04\b\a\x10\bJ\x04\b\x04\x10\x05B:B\tMyGaruSDKZ(github.com/mygaru/dcr-sdk/gen/base1;base\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
 var (
 	file_base_v1_rpc_report_proto_rawDescOnce sync.Once
@@ -268,6 +320,10 @@ func file_base_v1_rpc_report_proto_init() {
 		return
 	}
 	file_base_v1_common_proto_init()
+	file_base_v1_rpc_report_proto_msgTypes[1].OneofWrappers = []any{
+		(*ReportRequest_Rule_Spa)(nil),
+		(*ReportRequest_Rule_Pi)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
