@@ -73,8 +73,6 @@ keeps its current behaviour for fields it does not know.
 
 - `cloud-check`: `-payer` is replaced by `-pi` (the partner of `-cert` by
   default) and `-spa`; the RPC Report rule names its payer through them.
-- `test-cloud`: Target is accepted without a payer; a Report rule without `spa`
-  or `pi` is refused with `INVALID_REQUEST`.
 
 ### Migrating
 

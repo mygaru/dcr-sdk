@@ -20,6 +20,7 @@ Report, placements and billing - is described in [README.md](README.md).
 ├── base/v1              # protobuf schemas
 ├── gen/base1            # generated protobuf Go code
 ├── cmd/proto-verify     # loads the generated descriptors (used by `make proto`)
+├── cmd/qa-gateway       # HTTP/JSON gateway to the cloud for QA; see its README.md
 ├── pkg/contract         # low-level RPC wire contract
 ├── pkg/client           # sharded RPC client implementation
 └── sdk.go               # public constructors
