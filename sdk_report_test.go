@@ -25,9 +25,10 @@ func newTestClientWith(t *testing.T, cfg client.Configuration) *client.ShardedCl
 
 func testReportRequest() *base.ReportRequest {
 	return &base.ReportRequest{
+		Payer:      testPayer.String(),
 		TrackingId: []byte("0400000000000001"),
 		Event:      base.EventType_EVENT_TYPE_BILLING,
-		Rules:      []*base.ReportRequest_Rule{{EventsCount: 1, SegmentIds: []uint32{1}, Payer: testPI()}},
+		Rules:      []*base.ReportRequest_Rule{{EventsCount: 1, SegmentIds: []uint32{1}}},
 	}
 }
 

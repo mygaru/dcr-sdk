@@ -19,7 +19,7 @@ GEN_DIR := gen
 
 # Pinned to the google.golang.org/protobuf version in go.mod. Regenerating with a
 # different minor version rewrites every file for no reason.
-PROTOC_GEN_GO_VERSION := v1.36.11
+PROTOC_GEN_GO_VERSION := v1.36.12
 PROTOC_GEN_GO_GRPC_VERSION := v1.5.1
 
 GO ?= go

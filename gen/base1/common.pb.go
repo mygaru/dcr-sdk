@@ -91,6 +91,7 @@ const (
 	EventType_EVENT_TYPE_WINS                EventType = 5 // Wins
 	EventType_EVENT_TYPE_AT                  EventType = 6 // Action Trackers
 	EventType_EVENT_TYPE_BIDS                EventType = 7 // Bids
+	EventType_EVENT_TYPE_ENGAGEMENT          EventType = 8 // Engagement
 )
 
 // Enum value maps for EventType.
@@ -103,6 +104,7 @@ var (
 		5: "EVENT_TYPE_WINS",
 		6: "EVENT_TYPE_AT",
 		7: "EVENT_TYPE_BIDS",
+		8: "EVENT_TYPE_ENGAGEMENT",
 	}
 	EventType_value = map[string]int32{
 		"EVENT_TYPE_IMPRESSION":          0,
@@ -112,6 +114,7 @@ var (
 		"EVENT_TYPE_WINS":                5,
 		"EVENT_TYPE_AT":                  6,
 		"EVENT_TYPE_BIDS":                7,
+		"EVENT_TYPE_ENGAGEMENT":          8,
 	}
 )
 
@@ -150,12 +153,10 @@ const (
 	RPCServerResponseCode_OK                  RPCServerResponseCode = 1
 	RPCServerResponseCode_UNAUTHORIZED        RPCServerResponseCode = 2
 	RPCServerResponseCode_SERVICE_UNAVAILABLE RPCServerResponseCode = 3
-	// Report only: the Target context of the tracking_id has expired (15
-	// minutes by default) or was evicted, so the Report cannot be verified and is not billed. Do not retry it.
-	RPCServerResponseCode_OUTDATED        RPCServerResponseCode = 4
-	RPCServerResponseCode_INVALID_REQUEST RPCServerResponseCode = 5
-	RPCServerResponseCode_TECH_ERROR      RPCServerResponseCode = 6
-	RPCServerResponseCode_NETWORK_ERROR   RPCServerResponseCode = 7
+	RPCServerResponseCode_OUTDATED            RPCServerResponseCode = 4
+	RPCServerResponseCode_INVALID_REQUEST     RPCServerResponseCode = 5
+	RPCServerResponseCode_TECH_ERROR          RPCServerResponseCode = 6
+	RPCServerResponseCode_NETWORK_ERROR       RPCServerResponseCode = 7
 	// The caller is authenticated but not granted this request.
 	RPCServerResponseCode_FORBIDDEN RPCServerResponseCode = 8
 )
@@ -224,7 +225,7 @@ const file_base_v1_common_proto_rawDesc = "" +
 	"\x12TRAFFIC_TYPE_AUDIO\x10\x02\x12\x17\n" +
 	"\x13TRAFFIC_TYPE_NATIVE\x10\x03\x12 \n" +
 	"\x1cTRAFFIC_TYPE_VIDEO_SENSITIVE\x10\x04\x12\"\n" +
-	"\x1eTRAFFIC_TYPE_DISPLAY_SENSITIVE\x10\x05*\xb5\x01\n" +
+	"\x1eTRAFFIC_TYPE_DISPLAY_SENSITIVE\x10\x05*\xd0\x01\n" +
 	"\tEventType\x12\x19\n" +
 	"\x15EVENT_TYPE_IMPRESSION\x10\x00\x12\x16\n" +
 	"\x12EVENT_TYPE_BILLING\x10\x01\x12\"\n" +
@@ -232,7 +233,8 @@ const file_base_v1_common_proto_rawDesc = "" +
 	"\x10EVENT_TYPE_CLICK\x10\x04\x12\x13\n" +
 	"\x0fEVENT_TYPE_WINS\x10\x05\x12\x11\n" +
 	"\rEVENT_TYPE_AT\x10\x06\x12\x13\n" +
-	"\x0fEVENT_TYPE_BIDS\x10\a*\xac\x01\n" +
+	"\x0fEVENT_TYPE_BIDS\x10\a\x12\x19\n" +
+	"\x15EVENT_TYPE_ENGAGEMENT\x10\b*\xac\x01\n" +
 	"\x15RPCServerResponseCode\x12\v\n" +
 	"\aUNKNOWN\x10\x00\x12\x06\n" +
 	"\x02OK\x10\x01\x12\x10\n" +

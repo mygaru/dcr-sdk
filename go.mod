@@ -9,7 +9,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/valyala/fasthttp v1.70.0
 	gitlab.adtelligent.com/awesome/mtls v0.0.0-20260617143813-675d16f39e3d
-	google.golang.org/protobuf v1.36.11
+	google.golang.org/protobuf v1.36.12
 )
 
 require (
